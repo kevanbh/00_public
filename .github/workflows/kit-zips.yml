@@ -1,0 +1,35 @@
+# Makes one zip per kit and a GitHub release whenever the export pushes a kits-* tag.
+# A pushed tag fires no "release" event, so this runs on the tag push and makes the release itself.
+name: Kit zips
+
+on:
+  push:
+    tags: ["kits-*"]
+
+permissions:
+  contents: write   # to create the release and upload the zips
+
+jobs:
+  zips:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Zip each kit
+        run: |
+          mkdir -p dist
+          cd kits
+          for kit in */; do
+            kit="${kit%/}"
+            [ -f "$kit/README.md" ] || continue
+            grep -q "This kit is retired" "$kit/README.md" && continue
+            zip -qr "../dist/$kit.zip" "$kit"   # from inside kits/, so each zip unzips to <kit>/
+          done
+          ls -l ../dist
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          body_path: ${{ hashFiles('RELEASE_NOTES.md') != '' && 'RELEASE_NOTES.md' || '' }}
+          files: dist/*.zip
+          make_latest: true
